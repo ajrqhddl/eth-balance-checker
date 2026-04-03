@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ETH Balance Checker · Sepolia</title>
+    <style>
+        /* ── 리셋 & 기본 ────────────────────────────────── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --bg: #0d0f14;
+            --surface: #13161e;
+            --border: #1e2330;
+            --accent: #627eea;        /* Ethereum 브랜드 블루 */
+            --accent-glow: rgba(98,126,234,0.25);
+            --text: #e8eaf0;
+            --muted: #6b7280;
+            --success: #34d399;
+            --error: #f87171;
+            --font-mono: 'Courier New', monospace;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        /* ── 배경 장식 ──────────────────────────────────── */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -40%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 600px;
+            height: 600px;
+            background: radial-gradient(circle, rgba(98,126,234,0.12) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        /* ── 카드 ───────────────────────────────────────── */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 40px 44px;
+            width: 100%;
+            max-width: 520px;
+            position: relative;
+        }
+
+        /* ── 헤더 ───────────────────────────────────────── */
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .eth-icon {
+            width: 36px;
+            height: 36px;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+        }
+
+        .badge {
+            font-size: 0.7rem;
+            font-weight: 600;
+            background: rgba(98,126,234,0.15);
+            color: var(--accent);
+            border: 1px solid rgba(98,126,234,0.3);
+            border-radius: 20px;
+            padding: 3px 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-left: auto;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 0.85rem;
+            margin-bottom: 32px;
+        }
+
+        /* ── 입력 영역 ──────────────────────────────────── */
+        label {
+            display: block;
+            font-size: 0.78rem;
+            font-weight: 500;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 8px;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-size: 0.88rem;
+            font-family: var(--font-mono);
+            padding: 12px 14px;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        input[type="text"]::placeholder {
+            color: #3a3f50;
+        }
+
+        /* ── 버튼 ───────────────────────────────────────── */
+        button {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            padding: 12px 20px;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            white-space: nowrap;
+        }
+
+        button:hover { background: #7b96ef; }
+        button:active { transform: scale(0.97); }
+        button:disabled {
+            background: #2a2e3d;
+            color: var(--muted);
+            cursor: not-allowed;
+        }
+
+        /* ── 결과 박스 ──────────────────────────────────── */
+        .result {
+            margin-top: 28px;
+            border-radius: 12px;
+            padding: 20px 22px;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .result.success {
+            display: block;
+            background: rgba(52, 211, 153, 0.06);
+            border: 1px solid rgba(52, 211, 153, 0.2);
+        }
+
+        .result.error {
+            display: block;
+            background: rgba(248, 113, 113, 0.06);
+            border: 1px solid rgba(248, 113, 113, 0.2);
+        }
+
+        .result-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        .result-address {
+            font-family: var(--font-mono);
+            font-size: 0.78rem;
+            color: var(--muted);
+            word-break: break-all;
+            margin-bottom: 16px;
+        }
+
+        .balance-display {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--success);
+            letter-spacing: -0.03em;
+        }
+
+        .balance-unit {
+            font-size: 0.95rem;
+            color: var(--muted);
+            font-weight: 400;
+            margin-left: 4px;
+        }
+
+        .network-tag {
+            font-size: 0.72rem;
+            color: var(--muted);
+            margin-top: 8px;
+        }
+
+        .error-msg {
+            color: var(--error);
+            font-size: 0.9rem;
+        }
+
+        /* ── 로딩 스피너 ────────────────────────────────── */
+        .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            margin-right: 6px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* ── 구분선 ─────────────────────────────────────── */
+        .divider {
+            border: none;
+            border-top: 1px solid var(--border);
+            margin: 28px 0;
+        }
+
+        .footer-note {
+            font-size: 0.75rem;
+            color: #3a3f50;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <!-- 헤더 -->
+    <div class="header">
+        <!-- Ethereum 다이아몬드 아이콘 (SVG 인라인) -->
+        <svg class="eth-icon" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <polygon points="16,2 28,16 16,21 4,16" fill="#627EEA" opacity="0.9"/>
+            <polygon points="16,21 28,16 16,30" fill="#627EEA" opacity="0.5"/>
+            <polygon points="16,21 4,16 16,30" fill="#627EEA" opacity="0.7"/>
+            <polygon points="16,2 4,16 16,21" fill="#627EEA" opacity="0.6"/>
+        </svg>
+        <h1>ETH Balance</h1>
+        <span class="badge">Sepolia</span>
+    </div>
+    <p class="subtitle">Ethereum 지갑 주소의 테스트넷 잔액을 조회합니다.</p>
+
+    <!-- 입력 -->
+    <label for="addressInput">Wallet Address</label>
+    <div class="input-group">
+        <input
+            type="text"
+            id="addressInput"
+            placeholder="0x742d35Cc6634C0532925a3b844Bc454e4438f44e"
+            maxlength="42"
+        />
+        <button id="checkBtn" onclick="checkBalance()">조회</button>
+    </div>
+
+    <!-- 결과 영역 -->
+    <div id="result" class="result"></div>
+
+    <hr class="divider">
+    <p class="footer-note">RPC endpoint는 서버에서만 호출됩니다 · API Gateway 구조</p>
+</div>
+
+<script>
+    /**
+     * 프론트엔드는 /api/balance 만 호출한다.
+     * RPC URL, API Key는 일절 알지 못한다.
+     */
+    async function checkBalance() {
+        const address = document.getElementById('addressInput').value.trim();
+        const btn = document.getElementById('checkBtn');
+        const resultDiv = document.getElementById('result');
+
+        // 클라이언트 기본 검증 (서버에서도 재검증함)
+        if (!address) {
+            showError('지갑 주소를 입력해 주세요.');
+            return;
+        }
+
+        if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+            showError('올바른 형식의 주소를 입력해 주세요. (0x + 40자리 hex)');
+            return;
+        }
+
+        // 로딩 상태
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span>조회 중...';
+        resultDiv.className = 'result';
+
+        try {
+            // Spring Boot API 호출 (RPC URL 노출 없음)
+            const response = await fetch(`/api/balance?address=${encodeURIComponent(address)}`);
+            const data = await response.json();
+
+            if (!response.ok) {
+                showError(data.error || '오류가 발생했습니다.');
+                return;
+            }
+
+            // 성공 결과 표시
+            resultDiv.className = 'result success';
+            resultDiv.innerHTML = `
+                <div class="result-label">Address</div>
+                <div class="result-address">${data.address}</div>
+                <div class="result-label">Balance</div>
+                <div>
+                    <span class="balance-display">${data.balance}</span>
+                    <span class="balance-unit">ETH</span>
+                </div>
+                <div class="network-tag">🔗 ${data.network}</div>
+            `;
+
+        } catch (err) {
+            showError('서버와 통신 중 오류가 발생했습니다.');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '조회';
+        }
+    }
+
+    function showError(message) {
+        const resultDiv = document.getElementById('result');
+        resultDiv.className = 'result error';
+        resultDiv.innerHTML = `<span class="error-msg">⚠ ${message}</span>`;
+    }
+
+    // Enter 키로 조회
+    document.getElementById('addressInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') checkBalance();
+    });
+</script>
+
+</body>
+</html>
